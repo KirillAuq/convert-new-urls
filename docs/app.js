@@ -7,7 +7,11 @@ const DATA_BASE_URL = 'data';
 let manifest = null;
 let currentDayData = null;
 let allDaysData = {};
+let allSeenUrls = null;
 let searchTerm = '';
+let currentTab = 'new';
+let allUrlsSortColumn = 'first_seen';
+let allUrlsSortDirection = 'desc';
 
 function formatDate(dateStr) {
     const date = new Date(dateStr + 'T00:00:00');
@@ -79,6 +83,24 @@ async function loadDayData(date) {
     return data;
 }
 
+async function loadAllSeenUrls() {
+    if (allSeenUrls !== null) {
+        return allSeenUrls;
+    }
+    const data = await fetchJSON(`${DATA_BASE_URL}/seen_urls.json`);
+    if (data) {
+        allSeenUrls = Object.entries(data).map(([normalizedUrl, entry]) => ({
+            url: entry.url,
+            title: entry.title || null,
+            source: entry.source || 'sitemap',
+            first_seen: entry.first_seen
+        }));
+    } else {
+        allSeenUrls = [];
+    }
+    return allSeenUrls;
+}
+
 function filterUrls(urls, term) {
     if (!term) return urls;
     const lowerTerm = term.toLowerCase();
@@ -86,6 +108,22 @@ function filterUrls(urls, term) {
         (u.url && u.url.toLowerCase().includes(lowerTerm)) ||
         (u.title && u.title.toLowerCase().includes(lowerTerm))
     );
+}
+
+function sortUrls(urls, column, direction) {
+    return [...urls].sort((a, b) => {
+        let valA = a[column] || '';
+        let valB = b[column] || '';
+        
+        if (typeof valA === 'string') valA = valA.toLowerCase();
+        if (typeof valB === 'string') valB = valB.toLowerCase();
+        
+        let result = 0;
+        if (valA < valB) result = -1;
+        else if (valA > valB) result = 1;
+        
+        return direction === 'desc' ? -result : result;
+    });
 }
 
 function createUrlTable(urls) {
@@ -127,6 +165,69 @@ function createUrlTable(urls) {
 
     html += '</tbody></table>';
     return html;
+}
+
+function createAllUrlsTable(urls) {
+    if (!urls || urls.length === 0) {
+        return '<div class="empty-state">No URLs tracked yet</div>';
+    }
+
+    let filteredUrls = filterUrls(urls, searchTerm);
+    
+    if (filteredUrls.length === 0) {
+        return '<div class="no-results">No matching URLs found</div>';
+    }
+
+    filteredUrls = sortUrls(filteredUrls, allUrlsSortColumn, allUrlsSortDirection);
+
+    const urlSortClass = allUrlsSortColumn === 'url' ? allUrlsSortDirection : '';
+    const dateSortClass = allUrlsSortColumn === 'first_seen' ? allUrlsSortDirection : '';
+
+    let html = `
+        <table class="url-table" id="all-urls-table">
+            <thead>
+                <tr>
+                    <th class="sortable ${urlSortClass}" data-sort="url">URL</th>
+                    <th>Title</th>
+                    <th>Source</th>
+                    <th class="sortable ${dateSortClass}" data-sort="first_seen">First Seen</th>
+                </tr>
+            </thead>
+            <tbody>
+    `;
+
+    for (const url of filteredUrls) {
+        const displayUrl = url.url.replace(/^https?:\/\/(www\.)?/, '');
+        const title = url.title || '—';
+        const source = url.source || 'sitemap';
+        const firstSeen = url.first_seen ? formatDateShort(url.first_seen) : '—';
+        
+        html += `
+            <tr>
+                <td><a href="${escapeHtml(url.url)}" target="_blank" rel="noopener">${escapeHtml(displayUrl)}</a></td>
+                <td class="url-title">${escapeHtml(title)}</td>
+                <td><span class="url-source">${escapeHtml(source)}</span></td>
+                <td>${firstSeen}</td>
+            </tr>
+        `;
+    }
+
+    html += '</tbody></table>';
+    
+    updateAllUrlsCount(filteredUrls.length, urls.length);
+    
+    return html;
+}
+
+function updateAllUrlsCount(filtered, total) {
+    const countEl = document.getElementById('all-urls-count');
+    if (countEl) {
+        if (filtered === total) {
+            countEl.textContent = `${total} URLs`;
+        } else {
+            countEl.textContent = `${filtered} of ${total} URLs`;
+        }
+    }
 }
 
 function escapeHtml(text) {
@@ -212,6 +313,41 @@ function renderHistorySection() {
     historyContent.innerHTML = html;
 }
 
+async function renderAllUrlsSection() {
+    const content = document.getElementById('all-urls-content');
+    
+    if (!allSeenUrls) {
+        await loadAllSeenUrls();
+    }
+    
+    if (!allSeenUrls || allSeenUrls.length === 0) {
+        content.innerHTML = '<div class="empty-state">No URLs tracked yet</div>';
+        updateAllUrlsCount(0, 0);
+        return;
+    }
+    
+    content.innerHTML = createAllUrlsTable(allSeenUrls);
+    setupAllUrlsTableSorting();
+}
+
+function setupAllUrlsTableSorting() {
+    const table = document.getElementById('all-urls-table');
+    if (!table) return;
+    
+    table.querySelectorAll('th.sortable').forEach(th => {
+        th.addEventListener('click', () => {
+            const column = th.dataset.sort;
+            if (allUrlsSortColumn === column) {
+                allUrlsSortDirection = allUrlsSortDirection === 'asc' ? 'desc' : 'asc';
+            } else {
+                allUrlsSortColumn = column;
+                allUrlsSortDirection = column === 'first_seen' ? 'desc' : 'asc';
+            }
+            renderAllUrlsSection();
+        });
+    });
+}
+
 async function toggleHistoryDay(date) {
     const dayEl = document.querySelector(`.history-day[data-date="${date}"]`);
     const contentEl = document.getElementById(`history-${date}`);
@@ -252,6 +388,55 @@ function updateLastUpdated() {
     }
 }
 
+function setupTabs() {
+    const tabs = document.querySelectorAll('.tab');
+    
+    tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+            const tabName = tab.dataset.tab;
+            switchTab(tabName);
+        });
+    });
+    
+    handleHashChange();
+    window.addEventListener('hashchange', handleHashChange);
+}
+
+function handleHashChange() {
+    const hash = window.location.hash.slice(1);
+    if (hash === 'all') {
+        switchTab('all', false);
+    } else {
+        switchTab('new', false);
+    }
+}
+
+function switchTab(tabName, updateHash = true) {
+    if (currentTab === tabName) return;
+    
+    currentTab = tabName;
+    
+    document.querySelectorAll('.tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.tab === tabName);
+    });
+    
+    document.querySelectorAll('.tab-content').forEach(c => {
+        c.classList.toggle('active', c.id === `tab-${tabName}`);
+    });
+    
+    if (updateHash) {
+        if (tabName === 'all') {
+            window.location.hash = 'all';
+        } else {
+            history.pushState(null, '', window.location.pathname);
+        }
+    }
+    
+    if (tabName === 'all' && allSeenUrls === null) {
+        renderAllUrlsSection();
+    }
+}
+
 function setupSearch() {
     const searchInput = document.getElementById('search');
     let debounceTimer;
@@ -260,27 +445,36 @@ function setupSearch() {
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
             searchTerm = e.target.value.trim();
-            renderTodaySection();
             
-            document.querySelectorAll('.history-day.expanded').forEach(el => {
-                const date = el.dataset.date;
-                const contentEl = document.getElementById(`history-${date}`);
-                const dayData = allDaysData[date];
-                if (dayData && dayData.urls) {
-                    contentEl.innerHTML = createUrlTable(dayData.urls);
-                }
-            });
+            if (currentTab === 'new') {
+                renderTodaySection();
+                
+                document.querySelectorAll('.history-day.expanded').forEach(el => {
+                    const date = el.dataset.date;
+                    const contentEl = document.getElementById(`history-${date}`);
+                    const dayData = allDaysData[date];
+                    if (dayData && dayData.urls) {
+                        contentEl.innerHTML = createUrlTable(dayData.urls);
+                    }
+                });
+            } else if (currentTab === 'all') {
+                renderAllUrlsSection();
+            }
         }, 200);
     });
 }
 
 function setupExport() {
     document.getElementById('export-csv').addEventListener('click', () => {
-        exportCSV();
+        if (currentTab === 'new') {
+            exportNewUrlsCSV();
+        } else {
+            exportAllUrlsCSV();
+        }
     });
 }
 
-function exportCSV() {
+function exportNewUrlsCSV() {
     if (!manifest || !manifest.days) {
         alert('No data to export');
         return;
@@ -314,10 +508,32 @@ function exportCSV() {
         csv += `"${row.date}","${row.url}","${escapeCSV(row.title)}","${row.source}","${row.first_seen}"\n`;
     }
 
+    downloadCSV(csv, `convert-blog-new-urls-${getTodayDate()}.csv`);
+}
+
+function exportAllUrlsCSV() {
+    if (!allSeenUrls || allSeenUrls.length === 0) {
+        alert('No data to export');
+        return;
+    }
+
+    let csv = 'URL,Title,Source,First Seen\n';
+    
+    let urls = filterUrls(allSeenUrls, searchTerm);
+    urls = sortUrls(urls, allUrlsSortColumn, allUrlsSortDirection);
+
+    for (const url of urls) {
+        csv += `"${url.url}","${escapeCSV(url.title || '')}","${url.source || 'sitemap'}","${url.first_seen || ''}"\n`;
+    }
+
+    downloadCSV(csv, `convert-blog-all-urls-${getTodayDate()}.csv`);
+}
+
+function downloadCSV(csv, filename) {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `convert-blog-new-urls-${getTodayDate()}.csv`;
+    link.download = filename;
     link.click();
 }
 
@@ -363,6 +579,7 @@ async function init() {
         document.getElementById('history-content').innerHTML = '';
     }
     
+    setupTabs();
     setupSearch();
     setupExport();
     setupMethodology();

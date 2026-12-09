@@ -53,6 +53,53 @@ h1 {
     font-size: 0.95rem;
 }
 
+/* Tabs */
+.tabs {
+    display: flex;
+    gap: 0;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.tab {
+    padding: 0.75rem 1.25rem;
+    background: none;
+    border: none;
+    font-size: 0.95rem;
+    font-family: var(--font-family);
+    color: var(--text-secondary);
+    cursor: pointer;
+    position: relative;
+    transition: color 0.15s;
+}
+
+.tab:hover {
+    color: var(--text-primary);
+}
+
+.tab.active {
+    color: var(--text-primary);
+    font-weight: 500;
+}
+
+.tab.active::after {
+    content: '';
+    position: absolute;
+    bottom: -1px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background-color: var(--text-primary);
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+
 /* Controls */
 .controls {
     display: flex;
@@ -115,6 +162,25 @@ section {
     margin-bottom: 2.5rem;
 }
 
+.section-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.section-header h2 {
+    margin-bottom: 0;
+}
+
+.count-badge {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    background-color: var(--bg-secondary);
+    padding: 0.2rem 0.6rem;
+    border-radius: 10px;
+}
+
 h2 {
     font-size: 1.1rem;
     font-weight: 600;
@@ -150,6 +216,37 @@ h2 {
     font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.03em;
+}
+
+.url-table th.sortable {
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s;
+}
+
+.url-table th.sortable:hover {
+    color: var(--text-primary);
+}
+
+.url-table th.sortable::after {
+    content: '';
+    display: inline-block;
+    margin-left: 0.4rem;
+    width: 0;
+    height: 0;
+    vertical-align: middle;
+}
+
+.url-table th.sortable.asc::after {
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 5px solid var(--text-secondary);
+}
+
+.url-table th.sortable.desc::after {
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid var(--text-secondary);
 }
 
 .url-table tr:hover td {

@@ -13,6 +13,11 @@
             <p class="subtitle" id="today-summary">Loading...</p>
         </header>
 
+        <nav class="tabs">
+            <button class="tab active" data-tab="new">New pages</button>
+            <button class="tab" data-tab="all">All tracked URLs</button>
+        </nav>
+
         <div class="controls">
             <div class="search-box">
                 <input type="text" id="search" placeholder="Search URLs or titles...">
@@ -23,19 +28,33 @@
         </div>
 
         <main>
-            <section id="today-section" class="day-section">
-                <h2>Today's New Blog Posts</h2>
-                <div id="today-content">
-                    <p class="loading">Loading data...</p>
-                </div>
-            </section>
+            <div id="tab-new" class="tab-content active">
+                <section id="today-section" class="day-section">
+                    <h2>Today's New Blog Posts</h2>
+                    <div id="today-content">
+                        <p class="loading">Loading data...</p>
+                    </div>
+                </section>
 
-            <section id="history-section">
-                <h2>History</h2>
-                <div id="history-content">
-                    <p class="loading">Loading history...</p>
-                </div>
-            </section>
+                <section id="history-section">
+                    <h2>History</h2>
+                    <div id="history-content">
+                        <p class="loading">Loading history...</p>
+                    </div>
+                </section>
+            </div>
+
+            <div id="tab-all" class="tab-content">
+                <section id="all-urls-section">
+                    <div class="section-header">
+                        <h2>All Tracked URLs</h2>
+                        <span id="all-urls-count" class="count-badge">0 URLs</span>
+                    </div>
+                    <div id="all-urls-content">
+                        <p class="loading">Loading all URLs...</p>
+                    </div>
+                </section>
+            </div>
         </main>
 
         <footer>
