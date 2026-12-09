@@ -30,7 +30,9 @@ Examples:
   python -m scripts run --date 2024-01-15  # Run for a specific date
   python -m scripts run --dry-run          # Preview without writing files
   python -m scripts run --force            # Overwrite existing day data
-  python -m scripts run --sitemap-only     # Skip DataForSEO crawl
+  python -m scripts run --full-crawl       # Also run a DataForSEO crawl limited to /blog
+  python -m scripts run --task-id ID       # Resume polling an existing crawl task
+  python -m scripts backfill-titles        # Fill missing titles/descriptions/word counts
   python -m scripts run --whole-site       # Track the entire site, not just blog
 
 Environment variables:
@@ -62,7 +64,31 @@ Environment variables:
     run_parser.add_argument(
         "--sitemap-only",
         action="store_true",
-        help="Only crawl sitemaps, skip DataForSEO"
+        help="(default behavior, kept for compatibility) Sitemap diff only, no DataForSEO crawl"
+    )
+    run_parser.add_argument(
+        "--full-crawl",
+        action="store_true",
+        help="Also run a DataForSEO On-Page crawl restricted to the tracked path prefixes (slow)"
+    )
+    run_parser.add_argument(
+        "--task-id",
+        type=str,
+        default=None,
+        help="Resume polling an existing DataForSEO crawl task instead of creating one (implies --full-crawl)"
+    )
+    run_parser.add_argument(
+        "--metadata-source",
+        choices=["auto", "dataforseo", "http"],
+        default="auto",
+        help="Where to fetch title/description/word count for new URLs "
+             "(auto = DataForSEO instant_pages with HTTP fallback; default: auto)"
+    )
+    run_parser.add_argument(
+        "--workers",
+        type=int,
+        default=6,
+        help="Concurrent metadata fetches (default: 6)"
     )
     run_parser.add_argument(
         "--max-crawl-pages",
@@ -110,11 +136,49 @@ Environment variables:
         help="Suppress all output except the final JSON summary"
     )
     
+    bf = subparsers.add_parser(
+        "backfill-titles",
+        help="Fill title / meta description / word count for tracked URLs missing them",
+    )
+    bf.add_argument("--data-dir", type=Path, default=Path("data"), help="Directory for data files (default: data)")
+    bf.add_argument("--workers", type=int, default=6, help="Concurrent fetches (default: 6)")
+    bf.add_argument(
+        "--source", choices=["http", "dataforseo", "auto"], default="http",
+        help="Metadata source (default: http, which is free)",
+    )
+    bf.add_argument("--all", action="store_true", dest="refetch_all", help="Refetch every URL, not only those missing metadata")
+    bf.add_argument("--dry-run", action="store_true", help="Fetch but don't write any files")
+    bf.add_argument("-v", "--verbose", action="store_true", help="Enable verbose logging")
+    bf.add_argument("-q", "--quiet", action="store_true", help="Suppress all output except the final JSON summary")
+    
     args = parser.parse_args()
     
     if args.command is None:
         parser.print_help()
         sys.exit(1)
+    
+    if args.command == "backfill-titles":
+        log_level = logging.WARNING if args.quiet else (logging.DEBUG if args.verbose else logging.INFO)
+        logging.basicConfig(
+            level=log_level,
+            format="%(asctime)s [%(levelname)s] %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        )
+        import json
+        tracker = URLTracker(domain="convert.com", data_dir=args.data_dir)
+        try:
+            result = tracker.backfill_metadata(
+                source=args.source,
+                workers=args.workers,
+                refetch_all=args.refetch_all,
+                dry_run=args.dry_run,
+            )
+        except Exception as e:
+            logging.exception("Fatal error during backfill")
+            print(json.dumps({"command": "backfill-titles", "errors": [str(e)]}, separators=(',', ':')))
+            sys.exit(1)
+        print(json.dumps(result, separators=(',', ':')))
+        sys.exit(1 if result["errors"] else 0)
     
     if args.command == "run":
         log_level = logging.WARNING if args.quiet else (logging.DEBUG if args.verbose else logging.INFO)
@@ -158,10 +222,11 @@ Environment variables:
             crawl_timeout_minutes=args.crawl_timeout,
             path_prefixes=path_prefixes,
             start_url=start_url,
+            full_crawl=args.full_crawl and not args.sitemap_only,
+            task_id=args.task_id,
+            metadata_source=args.metadata_source,
+            metadata_workers=args.workers,
         )
-        
-        if args.sitemap_only:
-            tracker.discover_crawl_urls = lambda: {}
         
         try:
             summary = tracker.run(
