@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from scripts.tracker import URLTracker, TrackedURL, DayResult, RunSummary
 from scripts.sitemap import SitemapURL
+from scripts.metadata import PageMetadata
 
 
 class TestTrackedURL:
@@ -277,7 +278,7 @@ class TestURLTracker:
         ]
         
         with patch.object(tracker, 'discover_crawl_urls', return_value={}):
-            with patch.object(tracker, 'fetch_missing_titles'):
+            with patch.object(tracker, 'fetch_new_url_metadata'):
                 summary = tracker.run(run_date=date(2024, 1, 15), force=True)
         
         assert summary.is_baseline is False
@@ -306,3 +307,131 @@ class TestURLTracker:
         
         assert "already processed" in summary.errors[0]
         mock_crawl.assert_not_called()
+
+
+class TestDailyFlow:
+    """Tests for the fast daily flow, metadata, force-baseline and backfill."""
+
+    @pytest.fixture
+    def tracker(self, tmp_path):
+        return URLTracker(domain="convert.com", data_dir=tmp_path)
+
+    def _sitemap(self, *paths):
+        return [SitemapURL(url=f"https://convert.com{p}", lastmod=None) for p in paths]
+
+    @patch('scripts.tracker.crawl_sitemaps')
+    def test_crawl_not_run_by_default(self, mock_crawl, tracker):
+        mock_crawl.return_value = self._sitemap("/blog/a")
+        with patch.object(tracker, 'discover_crawl_urls') as crawl:
+            tracker.run(run_date=date(2024, 1, 15))
+        crawl.assert_not_called()
+
+    @patch('scripts.tracker.crawl_sitemaps')
+    def test_crawl_runs_with_full_crawl_or_task_id(self, mock_crawl, tmp_path):
+        mock_crawl.return_value = self._sitemap("/blog/a")
+        for kwargs in ({"full_crawl": True}, {"task_id": "abc"}):
+            t = URLTracker(domain="convert.com", data_dir=tmp_path / str(kwargs), **kwargs)
+            with patch.object(t, 'discover_crawl_urls', return_value={}) as crawl:
+                t.run(run_date=date(2024, 1, 15))
+            crawl.assert_called_once()
+
+    @patch('scripts.tracker.crawl_sitemaps')
+    def test_new_url_metadata_fetched_only_for_new(self, mock_crawl, tracker, no_network_metadata):
+        tracker.seen_urls["https://convert.com/blog/old"] = TrackedURL(
+            url="https://convert.com/blog/old", first_seen="2024-01-14", title="Old", word_count=10)
+        mock_crawl.return_value = self._sitemap("/blog/old", "/blog/new")
+        no_network_metadata.return_value = {
+            "https://convert.com/blog/new": PageMetadata(
+                url="https://convert.com/blog/new", title="New Post",
+                meta_description="desc", word_count=500, status_code=200),
+        }
+        tracker.save_seen_urls()
+        summary = tracker.run(run_date=date(2024, 1, 15))
+        assert summary.new_urls == ["https://convert.com/blog/new"]
+        fetched = no_network_metadata.call_args.args[0]
+        assert fetched == ["https://convert.com/blog/new"]
+        day = json.loads((tracker.days_dir / "2024-01-15.json").read_text())
+        entry = day["urls"][0]
+        assert (entry["title"], entry["meta_description"], entry["word_count"]) == ("New Post", "desc", 500)
+        seen = json.loads(tracker.seen_file.read_text())
+        assert seen["https://convert.com/blog/new"]["title"] == "New Post"
+
+    @patch('scripts.tracker.crawl_sitemaps')
+    def test_metadata_failure_does_not_abort(self, mock_crawl, tracker, no_network_metadata):
+        tracker.seen_urls["https://convert.com/blog/old"] = TrackedURL(url="https://convert.com/blog/old", first_seen="x")
+        tracker.save_seen_urls()
+        mock_crawl.return_value = self._sitemap("/blog/old", "/blog/new")
+        no_network_metadata.side_effect = RuntimeError("boom")
+        summary = tracker.run(run_date=date(2024, 1, 15))
+        assert summary.new_url_count == 1 and not summary.errors
+
+    @patch('scripts.tracker.crawl_sitemaps')
+    def test_force_on_baseline_day_keeps_baseline_and_merges(self, mock_crawl, tracker):
+        mock_crawl.return_value = self._sitemap("/blog/a", "/blog/b")
+        first = tracker.run(run_date=date(2024, 1, 15))
+        assert first.is_baseline and first.total_seen == 2
+
+        t2 = URLTracker(domain="convert.com", data_dir=tracker.data_dir)
+        mock_crawl.return_value = self._sitemap("/blog/a", "/blog/b", "/blog/c")
+        second = t2.run(run_date=date(2024, 1, 15), force=True)
+        assert second.is_baseline is True
+        assert second.total_seen == 3
+        day = json.loads((t2.days_dir / "2024-01-15.json").read_text())
+        assert day["is_baseline"] is True
+        manifest = json.loads(t2.manifest_file.read_text())
+        assert manifest["days"][0]["is_baseline"] is True
+        assert "https://convert.com/blog/c" in json.loads(t2.seen_file.read_text())
+
+    @patch('scripts.tracker.crawl_sitemaps')
+    def test_force_on_new_day_keeps_earlier_urls(self, mock_crawl, tracker):
+        mock_crawl.return_value = self._sitemap("/blog/a")
+        tracker.run(run_date=date(2024, 1, 14))
+        mock_crawl.return_value = self._sitemap("/blog/a", "/blog/b")
+        URLTracker(domain="convert.com", data_dir=tracker.data_dir).run(run_date=date(2024, 1, 15))
+        mock_crawl.return_value = self._sitemap("/blog/a", "/blog/b", "/blog/c")
+        s = URLTracker(domain="convert.com", data_dir=tracker.data_dir).run(run_date=date(2024, 1, 15), force=True)
+        assert s.is_baseline is False
+        assert sorted(s.new_urls) == ["https://convert.com/blog/b", "https://convert.com/blog/c"]
+        assert s.new_url_count == 2
+
+    def test_load_seen_ignores_unknown_keys(self, tracker):
+        tracker.data_dir.mkdir(exist_ok=True)
+        tracker.seen_file.write_text(json.dumps({
+            "https://convert.com/blog/a": {"url": "u", "first_seen": "d", "future_field": 1}}))
+        tracker.load_seen_urls()
+        assert len(tracker.seen_urls) == 1
+
+    def test_backfill_fills_missing_and_syncs_day_files(self, tracker, no_network_metadata):
+        for slug in ("a", "b"):
+            tracker.seen_urls[f"https://convert.com/blog/{slug}"] = TrackedURL(
+                url=f"https://www.convert.com/blog/{slug}/", first_seen="2024-01-15",
+                title="Have" if slug == "b" else None, word_count=1 if slug == "b" else None)
+        tracker.save_seen_urls()
+        tracker.save_day_result(DayResult(date="2024-01-15", urls=[
+            {"url": "https://www.convert.com/blog/a/", "first_seen": "2024-01-15", "title": None}]))
+        no_network_metadata.return_value = {
+            "https://www.convert.com/blog/a/": PageMetadata(
+                url="https://www.convert.com/blog/a/", title="A title", word_count=99, status_code=200)}
+        result = tracker.backfill_metadata(source="http", workers=2)
+        assert result["attempted"] == 1 and result["updated"] == 1 and result["with_title"] == 2
+        assert no_network_metadata.call_args.args[0] == ["https://www.convert.com/blog/a/"]
+        assert no_network_metadata.call_args.kwargs["workers"] == 2
+        day = json.loads((tracker.days_dir / "2024-01-15.json").read_text())
+        assert day["urls"][0]["title"] == "A title"
+        assert result["day_files_updated"] == 1
+
+    def test_backfill_reports_failures(self, tracker, no_network_metadata):
+        tracker.seen_urls["https://convert.com/blog/a"] = TrackedURL(url="https://convert.com/blog/a", first_seen="d")
+        tracker.save_seen_urls()
+        no_network_metadata.return_value = {}
+        result = tracker.backfill_metadata()
+        assert result["failed"] == 1 and result["errors"]
+
+    def test_backfill_dry_run_writes_nothing(self, tracker, no_network_metadata):
+        tracker.seen_urls["https://convert.com/blog/a"] = TrackedURL(url="https://convert.com/blog/a", first_seen="d")
+        tracker.save_seen_urls()
+        before = tracker.seen_file.read_text()
+        no_network_metadata.return_value = {
+            "https://convert.com/blog/a": PageMetadata(url="https://convert.com/blog/a", title="T")}
+        tracker.backfill_metadata(dry_run=True)
+        assert tracker.seen_file.read_text() == before

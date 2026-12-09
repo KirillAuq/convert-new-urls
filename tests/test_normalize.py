@@ -226,3 +226,9 @@ class TestShouldIncludeUrl:
         """No path prefix allows all URLs."""
         assert should_include_url("https://convert.com/about", path_prefixes=None) is True
         assert should_include_url("https://convert.com/anything", path_prefixes=[]) is True
+
+
+def test_crawl_excludes_archive_pagination():
+    from scripts.normalize import should_include_url
+    assert not should_include_url("https://www.convert.com/blog/page/117/", status_code=200, path_prefixes=["/blog/"])
+    assert should_include_url("https://www.convert.com/blog/a-b-testing/post/", status_code=200, path_prefixes=["/blog/"])
