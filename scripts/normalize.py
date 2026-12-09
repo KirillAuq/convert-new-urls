@@ -151,6 +151,9 @@ def matches_path_prefix(url: str, path_prefixes: list[str]) -> bool:
         return False
 
 
+PAGINATION_RE = re.compile(r"/page/\d+$")
+
+
 def should_include_url(
     url: str,
     status_code: int = None,
@@ -174,6 +177,11 @@ def should_include_url(
         return False
     
     if path_prefixes and not matches_path_prefix(normalized, path_prefixes):
+        return False
+    
+    # Archive pagination (/blog/page/2) is not content; it would show up as a
+    # "new URL" every time the archive grows.
+    if PAGINATION_RE.search(normalized):
         return False
     
     return True
