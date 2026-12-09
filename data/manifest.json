@@ -1,0 +1,17 @@
+{
+  "domain": "convert.com",
+  "path_prefixes": [
+    "/blog/",
+    "/blog"
+  ],
+  "total_urls": 797,
+  "last_updated": "2026-12-09T18:37:10.448255Z",
+  "days": [
+    {
+      "date": "2026-12-09",
+      "is_baseline": true,
+      "new_url_count": 0,
+      "has_errors": false
+    }
+  ]
+}
