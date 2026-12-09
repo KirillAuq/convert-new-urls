@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>New Blog Posts on Convert.com</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>New blog posts and pages on convert.com/blog</h1>
+            <p class="subtitle" id="today-summary">Loading...</p>
+        </header>
+
+        <div class="controls">
+            <div class="search-box">
+                <input type="text" id="search" placeholder="Search URLs or titles...">
+            </div>
+            <div class="actions">
+                <button id="export-csv" class="btn">Export CSV</button>
+            </div>
+        </div>
+
+        <main>
+            <section id="today-section" class="day-section">
+                <h2>Today's New Blog Posts</h2>
+                <div id="today-content">
+                    <p class="loading">Loading data...</p>
+                </div>
+            </section>
+
+            <section id="history-section">
+                <h2>History</h2>
+                <div id="history-content">
+                    <p class="loading">Loading history...</p>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <div class="footer-content">
+                <p class="last-updated">Last updated: <span id="last-updated">—</span></p>
+                <p class="methodology">
+                    <button id="toggle-methodology" class="link-btn">About this tracker</button>
+                </p>
+                <div id="methodology-content" class="methodology-details hidden">
+                    <p>This tracker monitors the <strong>convert.com/blog</strong> section for new posts and pages by combining two sources:</p>
+                    <ul>
+                        <li><strong>Sitemaps:</strong> URLs listed in the site's XML sitemaps under /blog/</li>
+                        <li><strong>Crawl:</strong> Blog pages discovered via web crawling</li>
+                    </ul>
+                    <p>URLs are normalized (removing tracking parameters, standardizing protocols, etc.) to avoid false positives. Only HTML pages with 200 status codes are tracked. The first run establishes a baseline; subsequent runs report only newly discovered pages.</p>
+                </div>
+                <p class="credit">Prepared by <a href="https://auq.io" target="_blank" rel="noopener">AUQ.io</a></p>
+            </div>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
