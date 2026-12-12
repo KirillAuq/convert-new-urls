@@ -5,8 +5,14 @@
     "/blog"
   ],
   "total_urls": 797,
-  "last_updated": "2026-12-11T14:25:01.231586Z",
+  "last_updated": "2026-12-12T14:21:56.172805Z",
   "days": [
+    {
+      "date": "2026-12-12",
+      "is_baseline": false,
+      "new_url_count": 0,
+      "has_errors": false
+    },
     {
       "date": "2026-12-11",
       "is_baseline": false,
