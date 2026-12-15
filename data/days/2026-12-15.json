@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-15",
+  "is_baseline": false,
+  "new_url_count": 1,
+  "urls": [
+    {
+      "url": "https://www.convert.com/blog/ai/ai-illusion-of-competence/",
+      "first_seen": "2026-12-15",
+      "title": "Is AI Making You Fragile? How to Protect Your Skills",
+      "source": "sitemap",
+      "lastmod": "2026-12-14T19:08:09+00:00",
+      "status_code": 200,
+      "canonical": null,
+      "meta_description": "Forget AI taking our jobs. Is it taking our skills? How cognitive disengagement erodes expertise, and three steps to combat it while you work with AI.",
+      "word_count": 2849
+    }
+  ],
+  "errors": []
+}
