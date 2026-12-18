@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-18",
+  "is_baseline": false,
+  "new_url_count": 1,
+  "urls": [
+    {
+      "url": "https://www.convert.com/blog/privacy/security-update-december-2026/",
+      "first_seen": "2026-12-18",
+      "title": "Convert Privacy & Security Update December 2026",
+      "source": "sitemap",
+      "lastmod": "2026-12-17T17:49:32+00:00",
+      "status_code": 200,
+      "canonical": null,
+      "meta_description": "What Convert did on privacy, security and compliance between October and December 2026: audits, vulnerability fixes, new product controls and regulation changes.",
+      "word_count": 1563
+    }
+  ],
+  "errors": []
+}
